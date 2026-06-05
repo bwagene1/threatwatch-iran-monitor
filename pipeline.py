@@ -102,16 +102,30 @@ def delivery_log(message: str) -> None:
 
 
 def build_delivery_message(client: dict, brief: dict, pdf_path: Path, settings: dict[str, str]) -> EmailMessage:
-    summary = brief.get("execSummary", [{}])[0].get("text", "Daily ThreatWatch brief attached.")
-    subject = f"[ThreatWatch AI] Operation Epic Fury — {brief['cfg']['dayLabel']} | {brief['cfg']['date']}"
+    summary = brief.get("execSummary", [{}])[0].get("text", "Your daily Iran conflict intelligence brief is attached.")
+    brief_date = brief["cfg"]["date"]
+    subject = f"ThreatWatch AI — Iran Conflict Monitor | {brief_date}"
     from_header = settings["from"] or f"ThreatWatch AI <{settings['user'] or settings['legacy_user']}>"
+    reply_to = settings["reply_to"] or settings["user"] or settings["legacy_user"]
+
+    # Derive a clean client-facing filename from the internal path
+    stamp = pdf_path.stem.replace("epic_fury_", "")
+    client_pdf_name = f"ThreatWatch_Iran_Monitor_{stamp}.pdf"
+
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = from_header
     message["To"] = client["email"]
-    if settings["reply_to"]:
-        message["Reply-To"] = settings["reply_to"]
-    message.set_content(f"{summary}\n\nFull brief attached as PDF.")
+    if reply_to:
+        message["Reply-To"] = reply_to
+    if reply_to:
+        message["List-Unsubscribe"] = f"<mailto:{reply_to}?subject=Unsubscribe>"
+
+    message.set_content(
+        f"{summary}\n\nYour full intelligence brief is attached as a PDF.\n\n"
+        f"— ThreatWatch AI\n"
+        f"To stop receiving these briefs, reply with 'Unsubscribe' in the subject line."
+    )
     message.add_alternative(
         f"""
         <html>
@@ -119,9 +133,14 @@ def build_delivery_message(client: dict, brief: dict, pdf_path: Path, settings: 
             <div style="max-width:620px;margin:auto;background:white;border:1px solid #d7dee6;border-radius:16px;overflow:hidden;">
               <div style="background:#1B3A5C;color:white;padding:18px 24px;font-size:22px;font-weight:700;">ThreatWatch AI</div>
               <div style="padding:22px 24px;">
+                <p style="margin:0 0 6px;font-size:13px;color:#5a6672;letter-spacing:0.03em;">Iran Conflict Monitor &mdash; {brief_date}</p>
                 <p style="margin:0 0 14px;line-height:1.6;">{summary}</p>
-                <p style="margin:0 0 16px;line-height:1.6;">Download the attached PDF for the full brief.</p>
-                <p style="margin:0;color:#5a6672;font-size:13px;">Unsubscribe placeholder</p>
+                <p style="margin:0 0 16px;line-height:1.6;">Your full intelligence brief is attached as a PDF.</p>
+                <hr style="border:none;border-top:1px solid #e5eaef;margin:20px 0;">
+                <p style="margin:0;color:#5a6672;font-size:12px;line-height:1.5;">
+                  You are receiving this as a ThreatWatch AI subscriber.<br>
+                  To unsubscribe, reply to this email with &ldquo;Unsubscribe&rdquo; in the subject line.
+                </p>
               </div>
             </div>
           </body>
@@ -129,7 +148,7 @@ def build_delivery_message(client: dict, brief: dict, pdf_path: Path, settings: 
         """,
         subtype="html",
     )
-    message.add_attachment(pdf_path.read_bytes(), maintype="application", subtype="pdf", filename=pdf_path.name)
+    message.add_attachment(pdf_path.read_bytes(), maintype="application", subtype="pdf", filename=client_pdf_name)
     return message
 
 
@@ -172,7 +191,7 @@ def send_qc_failure_alert(run_date, report: dict) -> None:
 
     failed = [item for item in report["checks"] if item["critical"] and not item["passed"]]
     message = EmailMessage()
-    message["Subject"] = f"[ThreatWatch AI] QC FAILED — Operation Epic Fury | {human_date(run_date)}"
+    message["Subject"] = f"ThreatWatch AI — Brief quality check failed | {human_date(run_date)}"
     message["From"] = settings["from"] or settings["user"] or settings["legacy_user"]
     message["To"] = alert_to
     body = "Critical QC checks failed:\n\n" + "\n".join(f"- {item['name']}: {item['detail']}" for item in failed)
